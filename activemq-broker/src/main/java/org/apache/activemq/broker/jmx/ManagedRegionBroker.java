@@ -584,7 +584,12 @@ public class ManagedRegionBroker extends RegionBroker {
         TabularType tt = new TabularType("MessageList", "MessageList", ct, new String[] {"JMSMessageID"});
         TabularDataSupport rc = new TabularDataSupport(tt);
         for (int i = 0; i < messages.length; i++) {
-            rc.put(new CompositeDataSupport(ct, factory.getFields(messages[i])));
+            try {
+                rc.put(new CompositeDataSupport(ct, factory.getFields(messages[i])));
+            } catch (OpenDataException e) {
+                // skip a message that can not be read, so it does not fail the whole browse
+                LOG.warn("Failed to browse message {} of: {}: {}", messages[i].getMessageId(), view, e.getMessage());
+            }
         }
         return rc;
     }

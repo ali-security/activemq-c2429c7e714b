@@ -17,6 +17,9 @@
 package org.apache.activemq.broker.region.policy;
 
 import org.apache.activemq.broker.region.MessageReference;
+import org.apache.activemq.util.MarshallingValidationSupport;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -33,6 +36,8 @@ import java.util.LinkedList;
  */
 public class UniquePropertyMessageEvictionStrategy extends MessageEvictionStrategySupport {
 
+    private static final Logger LOG = LoggerFactory.getLogger(UniquePropertyMessageEvictionStrategy.class);
+
     protected String propertyName;
 
     public String getPropertyName() {
@@ -43,6 +48,17 @@ public class UniquePropertyMessageEvictionStrategy extends MessageEvictionStrate
         this.propertyName = propertyName;
     }
 
+    // the property of a message whose properties can not be safely read is treated as absent
+    private boolean hasValidProperties(MessageReference reference) {
+        try {
+            MarshallingValidationSupport.validateProperties(reference.getMessage());
+            return true;
+        } catch (IOException e) {
+            LOG.warn("Can not read the properties of message {}: {}", reference.getMessageId(), e.getMessage());
+            return false;
+        }
+    }
+
     @Override
     public MessageReference[] evictMessages(LinkedList messages) throws IOException {
         MessageReference oldest = (MessageReference)messages.getFirst();
@@ -51,7 +67,7 @@ public class UniquePropertyMessageEvictionStrategy extends MessageEvictionStrate
 
         for (int i = 0; iter.hasNext(); i++) {
             MessageReference reference = (MessageReference) iter.next();
-            if (propertyName != null && reference.getMessage().getProperty(propertyName) != null) {
+            if (propertyName != null && hasValidProperties(reference) && reference.getMessage().getProperty(propertyName) != null) {
                 Object key = reference.getMessage().getProperty(propertyName);
                 if (pivots.containsKey(key)) {
                     MessageReference pivot = pivots.get(key);

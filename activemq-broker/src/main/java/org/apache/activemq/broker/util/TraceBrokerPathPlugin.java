@@ -20,6 +20,7 @@ import java.io.IOException;
 
 import org.apache.activemq.broker.BrokerPluginSupport;
 import org.apache.activemq.command.MessageDispatch;
+import org.apache.activemq.util.MarshallingValidationSupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -51,6 +52,7 @@ public class TraceBrokerPathPlugin extends BrokerPluginSupport {
     public void preProcessDispatch(MessageDispatch messageDispatch) {
         try {
             if (messageDispatch != null && messageDispatch.getMessage() != null) {
+                validateProperties(messageDispatch);
                 String brokerStamp = (String)messageDispatch.getMessage().getProperty(getStampProperty());
                 if (brokerStamp == null) {
                     brokerStamp = getBrokerName();
@@ -64,5 +66,14 @@ public class TraceBrokerPathPlugin extends BrokerPluginSupport {
             LOG.warn("Setting broker property failed", ioe);
         }
         super.preProcessDispatch(messageDispatch);
+    }
+
+    // A message whose properties can not be safely read fails the dispatch, so it is handled with a poison ack
+    private void validateProperties(MessageDispatch messageDispatch) {
+        try {
+            MarshallingValidationSupport.validateProperties(messageDispatch.getMessage());
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
     }
 }

@@ -16,6 +16,7 @@
  */
 package org.apache.activemq.broker.region.policy;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -29,6 +30,9 @@ import org.apache.activemq.broker.region.Topic;
 import org.apache.activemq.command.ActiveMQDestination;
 import org.apache.activemq.command.Message;
 import org.apache.activemq.filter.DestinationFilter;
+import org.apache.activemq.util.MarshallingValidationSupport;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * This implementation of {@link org.apache.activemq.broker.region.policy.SubscriptionRecoveryPolicy} will only keep the
@@ -38,6 +42,8 @@ import org.apache.activemq.filter.DestinationFilter;
  *
  */
 public class RetainedMessageSubscriptionRecoveryPolicy implements SubscriptionRecoveryPolicy {
+
+    private static final Logger LOG = LoggerFactory.getLogger(RetainedMessageSubscriptionRecoveryPolicy.class);
 
     public static final String RETAIN_PROPERTY = "ActiveMQ.Retain";
     public static final String RETAINED_PROPERTY = "ActiveMQ.Retained";
@@ -50,7 +56,8 @@ public class RetainedMessageSubscriptionRecoveryPolicy implements SubscriptionRe
 
     public boolean add(ConnectionContext context, MessageReference node) throws Exception {
         final Message message = node.getMessage();
-        final Object retainValue = message.getProperty(RETAIN_PROPERTY);
+        // the retain property of a message whose properties can not be safely read is treated as absent
+        final Object retainValue = hasValidProperties(message) ? message.getProperty(RETAIN_PROPERTY) : null;
         // retain property set to true
         final boolean retain = retainValue != null && Boolean.parseBoolean(retainValue.toString());
         if (retain) {
@@ -67,6 +74,16 @@ public class RetainedMessageSubscriptionRecoveryPolicy implements SubscriptionRe
             node.getMessage().removeProperty(RETAIN_PROPERTY);
         }
         return wrapped == null ? true : wrapped.add(context, node);
+    }
+
+    private static boolean hasValidProperties(Message message) {
+        try {
+            MarshallingValidationSupport.validateProperties(message);
+            return true;
+        } catch (IOException e) {
+            LOG.warn("Can not read the properties of message {}: {}", message.getMessageId(), e.getMessage());
+            return false;
+        }
     }
 
     public void recover(ConnectionContext context, Topic topic, SubscriptionRecovery sub) throws Exception {

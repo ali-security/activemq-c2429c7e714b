@@ -38,6 +38,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
+import javax.jms.MessageFormatException;
 import javax.management.ObjectName;
 
 import org.apache.activemq.DestinationDoesNotExistException;
@@ -100,6 +101,7 @@ import org.apache.activemq.util.IdGenerator;
 import org.apache.activemq.util.IntrospectionSupport;
 import org.apache.activemq.util.LongSequenceGenerator;
 import org.apache.activemq.util.MarshallingSupport;
+import org.apache.activemq.util.MarshallingValidationSupport;
 import org.apache.activemq.util.NetworkBridgeUtils;
 import org.apache.activemq.util.ServiceStopper;
 import org.apache.activemq.util.ServiceSupport;
@@ -1306,7 +1308,14 @@ public abstract class DemandForwardingBridgeSupport implements NetworkBridge, Br
             NonCachedMessageEvaluationContext messageEvalContext = new NonCachedMessageEvaluationContext();
             messageEvalContext.setMessageReference(md.getMessage());
             messageEvalContext.setDestination(md.getDestination());
-            suppress = !sub.getNetworkBridgeFilter().matches(messageEvalContext);
+            try {
+                MarshallingValidationSupport.validateSelectorInput(messageEvalContext);
+                suppress = !sub.getNetworkBridgeFilter().matches(messageEvalContext);
+            } catch (MessageFormatException e) {
+                // a message that can not be safely read does not match the filter
+                LOG.warn("Message {} can not be evaluated by the network bridge filter: {}", md.getMessage().getMessageId(), e.getMessage());
+                suppress = true;
+            }
         }
         return suppress;
     }

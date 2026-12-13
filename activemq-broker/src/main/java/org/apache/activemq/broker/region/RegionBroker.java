@@ -71,6 +71,7 @@ import org.apache.activemq.usage.SystemUsage;
 import org.apache.activemq.util.BrokerSupport;
 import org.apache.activemq.util.IdGenerator;
 import org.apache.activemq.util.LongSequenceGenerator;
+import org.apache.activemq.util.MarshallingValidationSupport;
 import org.apache.activemq.util.ServiceStopper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -738,6 +739,18 @@ public class RegionBroker extends EmptyBroker {
         getRoot().sendToDeadLetterQueue(context, node, subscription, new Throwable("Message Expired. Expiration:" + node.getExpiration()));
     }
 
+    // A message sent to the DLQ because its marshalled properties can not be read gets new
+    // properties set below, so drop the unreadable ones rather than unmarshalling them.
+    private void dropInvalidMarshalledProperties(Message message) {
+        try {
+            MarshallingValidationSupport.validateProperties(message);
+        } catch (IOException e) {
+            LOG.warn("Dropping invalid marshalled properties of message {} sent to the DLQ: {}",
+                    message.getMessageId(), e.getMessage());
+            message.setMarshalledProperties(null);
+        }
+    }
+
     @Override
     public boolean sendToDeadLetterQueue(ConnectionContext context, MessageReference node, Subscription subscription, Throwable poisonCause) {
         try {
@@ -756,6 +769,7 @@ public class RegionBroker extends EmptyBroker {
 
                             // message may be inflight to other subscriptions so do not modify
                             message = message.copy();
+                            dropInvalidMarshalledProperties(message);
                             long dlqExpiration = deadLetterStrategy.getExpiration();
                             if (dlqExpiration > 0) {
                                 dlqExpiration += System.currentTimeMillis();

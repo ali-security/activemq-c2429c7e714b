@@ -25,6 +25,7 @@ import org.apache.activemq.command.ActiveMQMessage;
 import org.apache.activemq.command.ActiveMQObjectMessage;
 import org.apache.activemq.command.ActiveMQStreamMessage;
 import org.apache.activemq.command.ActiveMQTextMessage;
+import org.apache.activemq.util.MarshallingValidationSupport;
 import org.fusesource.hawtbuf.UTF8Buffer;
 
 import javax.jms.DeliveryMode;
@@ -158,6 +159,14 @@ public final class OpenTypeSupport {
         @Override
         public Map<String, Object> getFields(Object o) throws OpenDataException {
             ActiveMQMessage m = (ActiveMQMessage)o;
+            try {
+                // Validate the marshalled properties and body before they are unmarshalled below
+                MarshallingValidationSupport.validateMessage(m);
+            } catch (IOException e) {
+                OpenDataException error = new OpenDataException("Message " + m.getMessageId() + " can not be read: " + e.getMessage());
+                error.initCause(e);
+                throw error;
+            }
             Map<String, Object> rc = super.getFields(o);
             rc.put("JMSCorrelationID", m.getJMSCorrelationID());
             rc.put("JMSDestination", "" + m.getJMSDestination());

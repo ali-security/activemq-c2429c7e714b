@@ -22,6 +22,9 @@ import java.util.LinkedList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javax.jms.JMSException;
+import javax.jms.MessageFormatException;
+
 import org.apache.activemq.broker.Broker;
 import org.apache.activemq.broker.BrokerService;
 import org.apache.activemq.broker.ProducerBrokerExchange;
@@ -31,12 +34,17 @@ import org.apache.activemq.command.ActiveMQDestination;
 import org.apache.activemq.command.Message;
 import org.apache.activemq.filter.MessageEvaluationContext;
 import org.apache.activemq.filter.NonCachedMessageEvaluationContext;
+import org.apache.activemq.util.MarshallingValidationSupport;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Represents a composite {@link Destination} where send()s are replicated to
  * each Destination instance.
  */
 public class CompositeDestinationFilter extends DestinationFilter {
+
+    private static final Logger LOG = LoggerFactory.getLogger(CompositeDestinationFilter.class);
 
     private Collection forwardDestinations;
     private boolean forwardOnly;
@@ -65,7 +73,7 @@ public class CompositeDestinationFilter extends DestinationFilter {
                     messageContext.setMessageReference(message);
                 }
                 messageContext.setDestination(filteredDestination.getDestination());
-                if (filteredDestination.matches(messageContext)) {
+                if (matches(filteredDestination, messageContext)) {
                     destination = filteredDestination.getDestination();
                 }
             } else if (value instanceof ActiveMQDestination) {
@@ -107,6 +115,18 @@ public class CompositeDestinationFilter extends DestinationFilter {
         if (exceptionAtomicReference.get() != null) {
             throw exceptionAtomicReference.get();
         }
+    }
+
+    // a message that can not be safely read does not match the filter
+    private boolean matches(FilteredDestination filteredDestination, MessageEvaluationContext messageContext) throws JMSException {
+        try {
+            MarshallingValidationSupport.validateSelectorInput(messageContext);
+        } catch (MessageFormatException e) {
+            LOG.warn("Message {} can not be evaluated by the filter of {}: {}",
+                    messageContext.getMessageReference().getMessageId(), filteredDestination.getDestination(), e.getMessage());
+            return false;
+        }
+        return filteredDestination.matches(messageContext);
     }
 
     private void doForward(ProducerBrokerExchange context, Message message, Broker regionBroker, ActiveMQDestination destination) throws Exception {

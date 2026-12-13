@@ -19,6 +19,8 @@ package org.apache.activemq.broker.scheduler;
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import javax.jms.MessageFormatException;
+
 import org.apache.activemq.ScheduledMessage;
 import org.apache.activemq.advisory.AdvisorySupport;
 import org.apache.activemq.broker.Broker;
@@ -47,6 +49,7 @@ import org.apache.activemq.usage.SystemUsage;
 import org.apache.activemq.util.ByteSequence;
 import org.apache.activemq.util.IdGenerator;
 import org.apache.activemq.util.LongSequenceGenerator;
+import org.apache.activemq.util.MarshallingValidationSupport;
 import org.apache.activemq.util.TypeConversionSupport;
 import org.apache.activemq.wireformat.WireFormat;
 import org.slf4j.Logger;
@@ -218,6 +221,16 @@ public class SchedulerBroker extends BrokerFilter implements JobListener {
     public void send(ProducerBrokerExchange producerExchange, final Message messageSend) throws Exception {
         ConnectionContext context = producerExchange.getConnectionContext();
 
+        try {
+            // Validate the marshalled properties before they are unmarshalled below
+            MarshallingValidationSupport.validateProperties(messageSend);
+        } catch (IOException e) {
+            MessageFormatException error = new MessageFormatException("Message " + messageSend.getMessageId()
+                    + " can not be read: " + e.getMessage());
+            error.setLinkedException(e);
+            throw error;
+        }
+
         final String jobId = (String) messageSend.getProperty(ScheduledMessage.AMQ_SCHEDULED_ID);
         final Object cronValue = messageSend.getProperty(ScheduledMessage.AMQ_SCHEDULED_CRON);
         final Object periodValue = messageSend.getProperty(ScheduledMessage.AMQ_SCHEDULED_PERIOD);
@@ -350,6 +363,8 @@ public class SchedulerBroker extends BrokerFilter implements JobListener {
         org.apache.activemq.util.ByteSequence packet = new org.apache.activemq.util.ByteSequence(job.getData(), job.getOffset(), job.getLength());
         try {
             Message messageSend = (Message) wireFormat.unmarshal(packet);
+            // a job stored before its properties were validated on send may not be readable
+            MarshallingValidationSupport.validateProperties(messageSend);
             messageSend.setOriginalTransactionId(null);
             Object repeatValue = messageSend.getProperty(ScheduledMessage.AMQ_SCHEDULED_REPEAT);
             Object cronValue = messageSend.getProperty(ScheduledMessage.AMQ_SCHEDULED_CRON);
@@ -426,6 +441,8 @@ public class SchedulerBroker extends BrokerFilter implements JobListener {
         org.apache.activemq.util.ByteSequence packet = new org.apache.activemq.util.ByteSequence(job.getPayload());
         try {
             Message msg = (Message) this.wireFormat.unmarshal(packet);
+            // a job stored before its properties were validated on send may not be readable
+            MarshallingValidationSupport.validateProperties(msg);
             msg.setOriginalTransactionId(null);
             msg.setPersistent(false);
             msg.setType(AdvisorySupport.ADIVSORY_MESSAGE_TYPE);
