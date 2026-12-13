@@ -237,7 +237,13 @@ public class ManagedRegionBroker extends RegionBroker {
 
     @Override
     public Subscription addConsumer(ConnectionContext context, ConsumerInfo info) throws Exception {
-        Subscription sub = super.addConsumer(context, info);
+        Subscription sub;
+        try {
+            sub = super.addConsumer(context, info);
+        } catch (Exception e) {
+            unregisterFailedSubscription(info);
+            throw e;
+        }
         SubscriptionKey subscriptionKey = new SubscriptionKey(sub.getContext().getClientId(), sub.getConsumerInfo().getSubscriptionName());
         ObjectName inactiveName = subscriptionKeys.get(subscriptionKey);
         if (inactiveName != null) {
@@ -256,6 +262,30 @@ public class ManagedRegionBroker extends RegionBroker {
             }
         }
         super.removeConsumer(context, info);
+    }
+
+    /**
+     * A consumer that could not be added (e.g. rejected by its destination) is never
+     * removed later on, so the subscription registered for it must not be left behind.
+     */
+    private void unregisterFailedSubscription(ConsumerInfo info) {
+        if (info.isDurable()) {
+            // durable subscriptions outlive their consumer
+            return;
+        }
+        for (Subscription sub : subscriptionMap.keySet()) {
+            if (sub.getConsumerInfo() == info) {
+                ObjectName name = subscriptionMap.get(sub);
+                if (name != null) {
+                    try {
+                        unregisterSubscription(name, false);
+                    } catch (Exception e) {
+                        LOG.debug("Failed to unregister subscription {}", sub, e);
+                    }
+                }
+                unregisterSubscription(sub);
+            }
+        }
     }
 
     @Override
