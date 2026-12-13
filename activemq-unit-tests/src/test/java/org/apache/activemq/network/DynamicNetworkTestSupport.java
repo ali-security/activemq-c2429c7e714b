@@ -17,9 +17,11 @@
 package org.apache.activemq.network;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -30,6 +32,8 @@ import javax.jms.Session;
 
 import org.apache.activemq.broker.BrokerService;
 import org.apache.activemq.broker.ConnectionContext;
+import org.apache.activemq.broker.TransportConnection;
+import org.apache.activemq.broker.TransportConnector;
 import org.apache.activemq.broker.region.Destination;
 import org.apache.activemq.broker.region.DestinationFilter;
 import org.apache.activemq.broker.region.DestinationStatistics;
@@ -96,6 +100,22 @@ public abstract class DynamicNetworkTestSupport {
                 return localBroker.getNetworkConnectors().get(0).activeBridges().size() == 1;
             }
         }, 10000, 500));
+    }
+
+    protected DemandForwardingBridge findDuplexBridge(final TransportConnector connector) throws Exception {
+        assertNotNull(connector);
+
+        for (final TransportConnection tc : connector.getConnections()) {
+            // getConnectionId() returns the client id of the connection when it is set
+            final String clientId = tc.getConnectionId();
+            if (clientId != null && clientId.startsWith("networkConnector_")) {
+                final Field bridgeField = TransportConnection.class.getDeclaredField("duplexBridge");
+                bridgeField.setAccessible(true);
+                return (DemandForwardingBridge) bridgeField.get(tc);
+            }
+        }
+
+        return null;
     }
 
     protected RemoveSubscriptionInfo getRemoveSubscriptionInfo(final ConnectionContext context,
