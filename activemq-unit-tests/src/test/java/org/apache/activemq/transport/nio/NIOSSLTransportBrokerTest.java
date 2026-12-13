@@ -36,7 +36,9 @@ public class NIOSSLTransportBrokerTest extends TransportBrokerTestSupport {
 
     @Override
     protected URI getBindURI() throws URISyntaxException {
-        return new URI("nio+ssl://localhost:0?soWriteTimeout=20000");
+        String uri = "nio+ssl://localhost:0?soWriteTimeout=20000";
+        uri = enabledProtocols != null ? uri + "&socket.enabledProtocols=" + enabledProtocols : uri;
+        return new URI(uri);
     }
 
     @Override
@@ -56,6 +58,10 @@ public class NIOSSLTransportBrokerTest extends TransportBrokerTestSupport {
     @Override
     protected void tearDown() throws Exception {
         super.tearDown();
+    }
+
+    public void testSslHandshakeRenegotiationTlsv12() throws Exception {
+        testSslHandshakeRenegotiation("TLSv1.2");
     }
 
     public static Test suite() {

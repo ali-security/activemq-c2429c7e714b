@@ -19,6 +19,8 @@ package org.apache.activemq.transport;
 import org.apache.activemq.broker.BrokerService;
 import org.apache.activemq.broker.BrokerServiceAware;
 import org.apache.activemq.broker.SslContext;
+import org.apache.activemq.transport.nio.BrokerNIOSSLTransportFactory;
+import org.apache.activemq.transport.nio.NIOSSLTransportFactory;
 
 import java.io.IOException;
 import java.net.URI;
@@ -30,6 +32,12 @@ public class TransportFactorySupport {
 
     public static TransportServer bind(BrokerService brokerService, URI location) throws IOException {
         TransportFactory tf = TransportFactory.findTransportFactory(location);
+        if (tf.getClass() == NIOSSLTransportFactory.class) {
+            // Accept nio+ssl connections with a transport that processes the
+            // handshake updates (renegotiation / KeyUpdate) clients request.
+            // See CVE-2026-39304.
+            tf = new BrokerNIOSSLTransportFactory();
+        }
         if( brokerService!=null && tf instanceof BrokerServiceAware) {
             ((BrokerServiceAware)tf).setBrokerService(brokerService);
         }
