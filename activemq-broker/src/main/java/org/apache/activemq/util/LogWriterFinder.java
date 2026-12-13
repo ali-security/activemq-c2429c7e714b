@@ -69,9 +69,15 @@ public class LogWriterFinder {
     public LogWriter newInstance(String logWriterName)
     throws IllegalAccessException, InstantiationException, IOException, ClassNotFoundException
     {
+        // the name is appended to the log writers directory, make sure it stays inside of it
+        FactoryFinderSupport.validateKey(path, logWriterName);
         Class clazz = (Class) classMap.get(logWriterName);
         if (clazz == null) {
             clazz = newInstance(doFindLogWriterProperties(logWriterName));
+            // no reason to cache if invalid so validate before caching
+            if (!LogWriter.class.isAssignableFrom(clazz)) {
+                throw new InstantiationException("Class " + clazz + " is not assignable to " + LogWriter.class);
+            }
             classMap.put(logWriterName, clazz);
         }
         return (LogWriter)clazz.newInstance();

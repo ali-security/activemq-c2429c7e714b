@@ -172,6 +172,9 @@ public class Activator implements BundleActivator, SynchronousBundleListener, Ob
 
     @Override
     public Object create(String path) throws IllegalAccessException, InstantiationException, IOException, ClassNotFoundException {
+        // The FactoryFinder appends the requested key to its service directory, so
+        // never resolve a path that walks out of that directory
+        validateServicePath(path);
         Class<?> clazz = serviceCache.get(path);
         if (clazz == null) {
             StringBuffer warnings = new StringBuffer();
@@ -223,6 +226,20 @@ public class Activator implements BundleActivator, SynchronousBundleListener, Ob
 
     private void debug(Object msg) {
         LOG.debug(msg.toString());
+    }
+
+    /**
+     * Rejects service paths containing relative ".." sections, which would
+     * allow a FactoryFinder key to escape the configured service directory.
+     *
+     * @see <a href="https://www.cve.org/CVERecord?id=CVE-2026-33227">CVE-2026-33227</a>
+     */
+    static void validateServicePath(String path) throws InstantiationException {
+        for (String segment : path.split("[/\\\\]")) {
+            if ("..".equals(segment)) {
+                throw new InstantiationException("Provided key escapes the FactoryFinder configured directory");
+            }
+        }
     }
 
     private Properties loadProperties(URL resource) throws IOException {

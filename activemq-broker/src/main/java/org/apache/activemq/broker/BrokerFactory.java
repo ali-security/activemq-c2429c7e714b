@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.net.URI;
 
 import org.apache.activemq.util.FactoryFinder;
+import org.apache.activemq.util.FactoryFinderSupport;
 import org.apache.activemq.util.IOExceptionSupport;
 
 /**
@@ -31,13 +32,15 @@ import org.apache.activemq.util.IOExceptionSupport;
  */
 public final class BrokerFactory {
 
-    private static final FactoryFinder BROKER_FACTORY_HANDLER_FINDER = new FactoryFinder("META-INF/services/org/apache/activemq/broker/");
+    private static final String BROKER_FACTORY_HANDLER_PATH = "META-INF/services/org/apache/activemq/broker/";
+    private static final FactoryFinder BROKER_FACTORY_HANDLER_FINDER = new FactoryFinder(BROKER_FACTORY_HANDLER_PATH);
 
     private BrokerFactory() {        
     }
     
     public static BrokerFactoryHandler createBrokerFactoryHandler(String type) throws IOException {
         try {
+            FactoryFinderSupport.validateKey(BROKER_FACTORY_HANDLER_PATH, type);
             return (BrokerFactoryHandler)BROKER_FACTORY_HANDLER_FINDER.newInstance(type);
         } catch (Throwable e) {
             throw IOExceptionSupport.create("Could not load " + type + " factory:" + e, e);
