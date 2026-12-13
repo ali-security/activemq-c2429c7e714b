@@ -55,8 +55,10 @@ import org.apache.activemq.ActiveMQSession;
 import org.apache.activemq.BlobMessage;
 import org.apache.activemq.EmbeddedBrokerTestSupport;
 import org.apache.activemq.RedeliveryPolicy;
+import org.apache.activemq.broker.BrokerRegistry;
 import org.apache.activemq.broker.BrokerService;
 import org.apache.activemq.broker.region.BaseDestination;
+import org.apache.activemq.broker.region.RegionBroker;
 import org.apache.activemq.broker.region.policy.PolicyEntry;
 import org.apache.activemq.broker.region.policy.PolicyMap;
 import org.apache.activemq.broker.region.policy.SharedDeadLetterStrategy;
@@ -2029,6 +2031,48 @@ public class MBeanTest extends EmbeddedBrokerTestSupport {
             assertEquals("URI can't contain more than 5 nested composite URIs", e.getMessage());
         }
 
+    }
+
+    // Test to verify DestinationView.sendTextMessage connects through the broker's
+    // own vm connector URI and never builds a vm:// URI from the region broker name,
+    // which could otherwise carry vm transport options such as brokerConfig
+    public void testSendTextMessageIgnoresInjectedBrokerName() throws Exception {
+        ObjectName brokerName = assertRegisteredObjectName(domain + ":type=Broker,brokerName=localhost");
+        BrokerViewMBean brokerView = MBeanServerInvocationHandler.newProxyInstance(mbeanServer, brokerName, BrokerViewMBean.class, true);
+        brokerView.addQueue(getDestinationString());
+
+        ObjectName queueViewMBeanName = assertRegisteredObjectName(domain + ":type=Broker,brokerName=localhost,destinationType=Queue,destinationName=" + getDestinationString());
+        final QueueViewMBean queue = MBeanServerInvocationHandler.newProxyInstance(mbeanServer, queueViewMBeanName, QueueViewMBean.class, true);
+
+        // the region broker takes its (validated) name from the broker service
+        RegionBroker regionBroker = (RegionBroker) broker.getRegionBroker();
+        assertEquals(broker.getBrokerName(), regionBroker.getBrokerName());
+
+        final String injectedBrokerName = "evil";
+        final String originalName = regionBroker.getBrokerName();
+        regionBroker.setBrokerName(injectedBrokerName + "?brokerConfig=xbean:file:target/does-not-exist-activemq.xml");
+        try {
+            String messageId = null;
+            try {
+                messageId = queue.sendTextMessage("message 1");
+            } catch (Exception e) {
+                fail("sendTextMessage must not build its vm:// URI from the broker name: " + e);
+            }
+            assertNotNull(messageId);
+        } finally {
+            regionBroker.setBrokerName(originalName);
+        }
+
+        // no broker was created from the injected vm transport options
+        assertNull(BrokerRegistry.getInstance().lookup(injectedBrokerName));
+
+        // the message was delivered to the running broker
+        assertTrue("message delivered to the running broker", Wait.waitFor(new Wait.Condition() {
+            @Override
+            public boolean isSatisified() throws Exception {
+                return queue.getQueueSize() == 1;
+            }
+        }));
     }
 
 }
